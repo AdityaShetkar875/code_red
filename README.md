@@ -4,7 +4,7 @@ Hybrid quantum–classical credit card fraud detection
 
 Needlecast is a research project that tests whether a quantum model can improve fraud decisions on transactions a classical model finds difficult to classify. A classical model screens every transaction. A quantum support vector machine (QSVM) re-scores only the cases inside an uncertainty band. A cost-based policy then decides which transactions to flag for review.
 
-**Project stage — Local release candidate.** Needlecast serves validated ULB scoring and published benchmark results through FastAPI and Next.js. [Model training and results](docs/model-training.md) · [Release notes](docs/release.md)
+**Project stage — Local release candidate.** Needlecast serves validated ULB scoring and published benchmark results through FastAPI and Next.js. [First ULB benchmark](docs/ulb-benchmark.md) · [Model training and results](docs/model-training.md) · [Release notes](docs/release.md)
 
 ## Quick start
 
@@ -28,6 +28,9 @@ Open [the dashboard](http://127.0.0.1:3000) or [the API documentation](http://12
 - [Quantum machine learning](#quantum-machine-learning)
 - [Routing, cost and explainability](#routing-cost-and-explainability)
 - [Evaluation plan](#evaluation-plan)
+- [First ULB benchmark results](#first-ulb-benchmark-results)
+- [Experiments performed](#experiments-performed)
+- [Next benchmarks](#next-benchmarks)
 - [API and dashboard](#api-and-dashboard)
 - [Technology stack](#technology-stack)
 - [Development and deployment](#development-and-deployment)
@@ -70,8 +73,9 @@ The system is designed to surface cases for analyst review. Its central question
 | Dataset or resource | Use in Needlecast |
 | --- | --- |
 | [ULB Credit Card Fraud](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud) | Primary quantum–classical benchmark. The 28 anonymized features have already undergone principal component analysis (PCA). Time and amount are separate inputs. [Dataset benchmark](https://github.com/amazon-science/fraud-dataset-benchmark) |
-| [IEEE-CIS Fraud](https://www.kaggle.com/c/ieee-fraud-detection) | Feature reduction and generalization on richer transaction and identity data. The benchmark describes 590,540 labelled transactions with about 3.5% fraud. [Dataset benchmark](https://github.com/amazon-science/fraud-dataset-benchmark) |
-| [PaySim](https://www.kaggle.com/datasets/ealaxi/paysim1) and [Sparkov](https://github.com/namebrandon/Sparkov_Data_Generation) | Synthetic data for classical-stage throughput and memory tests. Audit balance fields and generated features for information that reveals the outcome. |
+| [IEEE-CIS Fraud](https://www.kaggle.com/c/ieee-fraud-detection) | Next independent detection benchmark. Train a fresh XGBoost baseline on richer transaction and identity data. The benchmark describes 590,540 labelled transactions with about 3.5% fraud. [Dataset benchmark](https://github.com/amazon-science/fraud-dataset-benchmark) |
+| [PaySim](https://www.kaggle.com/datasets/ealaxi/paysim1) | Synthetic mobile-money benchmark with a completed XGBoost batch baseline. End-to-end serving load tests are next. |
+| [Sparkov](https://github.com/namebrandon/Sparkov_Data_Generation) | Optional synthetic dataset for later throughput and memory tests. |
 | [Bank Account Fraud](https://github.com/feedzai/bank-account-fraud) | Future generalization study in a separate fraud domain. |
 | [Amazon Fraud Dataset Benchmark](https://github.com/amazon-science/fraud-dataset-benchmark) | Reference loaders and dataset metadata. Needlecast defines and records its own evaluation splits. |
 
@@ -150,7 +154,40 @@ The scoring trace records the model versions, scores, route, threshold, decision
 | **Expected cost and workload** | How much estimated loss and review effort does each policy produce? |
 | **Latency, memory, and routing** | What does the second stage cost operationally, how much traffic reaches it, and how often does fallback occur? |
 
-On the ULB test window, the selected cascade increased mean average precision from 0.7913 to 0.7959 and routed 0.69% of transactions. At the frozen operating point, both policies caught 56 of 75 fraud cases across every seed. The selected cascade incurred ₹7 more in mean illustrative cost under the reference assumptions. [M07 results](docs/model-training.md#m07-held-out-results)
+## First ULB benchmark results
+
+We evaluated **56,962 held-out transactions** with **75 fraud cases** across seeds 42–46. The hybrid slightly improved average precision. At equal review workload, both policies caught the same **56 of 75 frauds** in every seed. XGBoost remains the default scoring policy.
+
+| Held-out metric | XGBoost alone | Validation-selected XGBoost + QSVM |
+| --- | ---: | ---: |
+| Mean average precision | 0.7913 | 0.7959 |
+| Fraud caught per seed | 56 of 75 | 56 of 75 |
+| Fraud recall | 74.67% | 74.67% |
+| Mean test false-positive rate | 0.01160% | 0.01195% |
+| Mean reviews at frozen thresholds | 62.6 | 62.8 |
+| Mean share routed to QSVM | 0.00% | 0.69% |
+| Mean illustrative reference cost | ₹3,865.54 | ₹3,872.54 |
+
+Each policy used its own validation-frozen threshold. In a separate replay, each received the same 62 or 63 review slots per seed and selected the same 56 frauds. The [benchmark report](docs/ulb-benchmark.md) includes the dataset splits, per-seed results, cost assumptions and limits. The [training guide](docs/model-training.md) has exact reproduction commands and the confusion matrices.
+
+## Experiments performed
+
+| Experiment | What we found |
+| --- | --- |
+| **Classical baselines** | Compared full-data XGBoost and logistic regression, plus matched tree, kernel, neural and anomaly models. |
+| **Feature reduction** | Tested PCA, mutual information and an autoencoder at four widths. Eight PCA components led validation. |
+| **QSVM and classical kernel controls** | The standalone supervised QSVM achieved 0.7365 AP versus 0.7146 for matched RBF-SVM. We also evaluated random Fourier features and a one-class QSVM. |
+| **Qiskit diagnostics** | Tested Angle, ZZ and IQP feature maps for kernel concentration and circuit cost. Their eight-qubit transpiled depths were 4, 45 and 386 on the same synthetic layout. |
+| **PennyLane HQNN** | The matched classical neural network led on AP and recall at the common false-positive cap with both tested losses. |
+| **Cascade, routing and re-ranking** | Tested routing budgets, alternative score blends, below-band disagreement routing and matched classical second-stage controls. The published hybrid and XGBoost tied at equal workload. |
+| **Robustness and serving** | Tested drift, finite-shot and simulated noise, complete QSVM outage, API timeout fallback and rollback. Complete outage reproduced XGBoost's decisions. |
+
+See the [experiment record](docs/ulb-benchmark.md#experiments-performed) for settings, outcomes and follow-up details.
+
+## Next benchmarks
+
+- **IEEE-CIS** is the next independent detection benchmark, pending approved data access. Train a fresh XGBoost baseline on chronological splits, fix the review workload, and compare QSVM and classical second-stage models on the same holdout. [IEEE-CIS handoff](docs/ieee-cis-handoff.md)
+- **PaySim** is the synthetic scale benchmark. The completed XGBoost CPU batch run scored one million transactions in 0.6431 seconds median. Next, measure end-to-end API latency under load with a PaySim-specific model and feature schema. [PaySim scale results](docs/roadmap/M10-robustness-and-scale.md#paysim-scale-and-dataset-access)
 
 ## API and dashboard
 
@@ -216,7 +253,7 @@ The planned storage interface keeps file access behind a configurable backend. P
 | Milestone | Completion criterion |
 | --- | --- |
 | **Design and foundation** · scaffolded (stub) | Document the design and demonstrate the contracts with placeholder data. |
-| **Offline prototype** · planned | Reproduce dataset splits, train baselines, run matched quantum comparisons, and publish versioned results. |
+| **Offline ULB prototype** · complete | Reproduce dataset splits, train baselines, run matched quantum comparisons, and publish versioned results. |
 | **Scoring service and dashboard** · implemented | Serve a validated bundle, explore published results, and show scoring traces with timeout and fallback evidence. |
 | **Shadow evaluation** · planned | Measure drift, latency, review volume, and cost with no effect on customer-facing decisions. |
 | **Controlled deployment** · planned | Verify access controls, audit records, operational limits, and rollback before broader use. |

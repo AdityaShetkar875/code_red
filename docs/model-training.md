@@ -1,10 +1,10 @@
 # Needlecast model training and results
 
-This document explains how to reproduce Needlecast's offline fraud-detection experiments from a fresh checkout and records the results through M07. The API and dashboard can serve approved M07 bundles. The model results below come from the original ULB dataset.
+This document explains how to reproduce Needlecast's offline fraud-detection experiments from a fresh checkout and records the results through M07. The API and dashboard can serve approved M07 bundles. The model results below come from the original ULB dataset. See the [first benchmark report](ulb-benchmark.md) for the held-out results, experiment summary and next benchmark tracks.
 
 ## What Needlecast is testing
 
-XGBoost is the proposed first-stage fraud screen. A quantum support vector machine (QSVM) can provide a second score for transactions near the review boundary. The experiment asks whether that selective second opinion catches more fraud at a comparable false-positive rate and acceptable review volume and latency. The completed work measures individual models and kernels. The combined scoring policy is an upcoming experiment.
+XGBoost is the first-stage fraud screen. A quantum support vector machine (QSVM) can provide a second score for transactions near the review boundary. The experiment asks whether that selective second opinion catches more fraud at a comparable false-positive rate and acceptable review volume and latency. The completed work measures individual models and kernels, the combined scoring policy, and its performance at equal review workload.
 
 A **kernel** measures similarity between two transaction representations. A **feature map** turns the transaction features into a simulated quantum state. The **fidelity kernel** uses the squared overlap between two such states as its similarity score.
 
@@ -118,7 +118,7 @@ needlecast-ml run-qsvm datasets/creditcard.csv \
 | Random Fourier features | 0.6950 | 68.00% | 0.0594% | 69.87% |
 | One-class QSVM | 0.0241 | 0.00% | 0.0000% | 0.00% |
 
-The test ROC column describes ranking at a common FPR cap. It uses the test curve itself, whereas the frozen threshold is chosen using validation only. The supervised QSVM caught about two more fraud cases than RBF-SVM on average at their frozen thresholds. The selected angle kernel also has an exact classical formula. Whether it adds value in the XGBoost cascade remains to be measured. Repeating the run reproduced the ten fitted assets and the result report. [Kernel settings and scoring checks](roadmap/M04-qsvm-core.md#matched-ulb-kernel-comparison)
+The test ROC column describes ranking at a common FPR cap. It uses the test curve itself, whereas the frozen threshold is chosen using validation only. The supervised QSVM caught about two more fraud cases than RBF-SVM on average at their frozen thresholds. The selected angle kernel also has an exact classical formula. The [cascade comparison](#m07-held-out-results) measures the value of adding QSVM to XGBoost. Repeating the run reproduced the ten fitted assets and the result report. [Kernel settings and scoring checks](roadmap/M04-qsvm-core.md#matched-ulb-kernel-comparison)
 
 ## M05 · Diagnose the kernels and circuits
 
